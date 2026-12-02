@@ -1,0 +1,32 @@
+# Runtime of the survey harness, pinned to the Kaggle image of 2026-12:
+#   Python 3.13.16 · torch 2.11.0+cu130 · CUDA 13.0 (nvcc 13.0.88) · glibc 2.39 · Tesla T4 (sm_75)
+#
+#   pip install -r requirements.txt
+#
+# Resolved from package metadata, not yet installed end to end: confirm with
+# `python run.py --probe` on Kaggle and fix the pins here if anything fails.
+
+# llama.cpp backend: prebuilt CUDA 13.0 wheel (`py3-none-manylinux_2_35`, works on 3.13).
+# Never the PyPI source build, which is CPU-only.
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu130
+--only-binary llama-cpp-python
+llama-cpp-python==0.3.37
+
+# Preinstalled on Kaggle: pinned to the image so that no package below replaces them.
+# `torch==2.11.0` is satisfied by 2.11.0+cu130 and blocks any torch upgrade.
+torch==2.11.0
+transformers==5.20.2
+accelerate==1.15.0
+safetensors==0.8.0
+tokenizers==0.23.3
+pyyaml==6.0.3
+pyarrow==23.0.1                 # dataset tooling only (data/prepare_dataset.py fetch)
+
+# AWQ and GPTQ checkpoints. In transformers 5.x both load through gptqmodel (autoawq is no
+# longer used); GPTQ also needs optimum. gptqmodel 7.6.0 is the newest release that accepts
+# torch 2.11 and transformers 5.20 (7.7+ needs torch >= 2.14). It ships CUDA sources that are
+# JIT-compiled with nvcc on first use: the first AWQ/GPTQ load takes several minutes.
+gptqmodel==7.6.0
+optimum==2.3.0
+torchao==0.18.0
+numpy==2.2.6                    # required by gptqmodel 7.6.0 (Kaggle ships 2.1.3)

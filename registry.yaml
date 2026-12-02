@@ -1,0 +1,143 @@
+# registry.yaml — the only place that knows about models.
+#
+#   version   schema version
+#   run       parameters shared by every model of a run
+#   models[]  name   → identity (one per model × precision variant)
+#             config → EVERY other parameter. This is the only place to edit.
+#
+#   adapter   one per model (adapters/<model>.py): qwen3 · qwen2.5 · gemma3 · llama3.2 · seallm-v3
+#   backend   llama.cpp (GGUF) · transformers (safetensors: fp16 / AWQ / GPTQ)
+#   precision reported as is; must be runnable by the backend (checked at load)
+#
+# Paths are relative to the repository root; `python scripts/download_models.py`
+# downloads every model into exactly these paths (pinned commits).
+
+version: 1
+
+run:
+  num_threads: 4
+  warmup_samples: 3        # used when --warmup true (default); not recorded
+  max_new_tokens: 256
+
+models:
+  # --- Qwen3-1.7B -----------------------------------------------------------
+  - name: qwen3-1.7b-fp16
+    config:
+      adapter: qwen3
+      backend: transformers
+      precision: fp16
+      torch_dtype: fp16      # BF16 checkpoint cast to FP16: T4 has no native BF16 (BF16 on Orin)
+      provider: cuda
+      path: models/qwen3-1.7b
+      note: "Qwen/Qwen3-1.7B, non-thinking mode."
+  - name: qwen3-1.7b-q8_0
+    config:
+      adapter: qwen3
+      backend: llama.cpp
+      precision: gguf-q8_0
+      provider: cuda
+      path: models/qwen3-1.7b-gguf/Qwen3-1.7B-Q8_0.gguf
+      n_ctx: 4096
+      n_gpu_layers: -1
+
+  # --- Qwen3-4B -------------------------------------------------------------
+  - name: qwen3-4b-awq
+    config:
+      adapter: qwen3
+      backend: transformers
+      precision: awq-int4
+      torch_dtype: fp16
+      provider: cuda
+      path: models/qwen3-4b-awq
+  - name: qwen3-4b-q4_k_m
+    config:
+      adapter: qwen3
+      backend: llama.cpp
+      precision: gguf-q4_k_m
+      provider: cuda
+      path: models/qwen3-4b-gguf/Qwen3-4B-Q4_K_M.gguf
+      n_ctx: 4096
+      n_gpu_layers: -1
+  - name: qwen3-4b-q8_0
+    config:
+      adapter: qwen3
+      backend: llama.cpp
+      precision: gguf-q8_0
+      provider: cuda
+      path: models/qwen3-4b-gguf/Qwen3-4B-Q8_0.gguf
+      n_ctx: 4096
+      n_gpu_layers: -1
+
+  # --- Qwen2.5-3B-Instruct --------------------------------------------------
+  - name: qwen2.5-3b-gptq-int8
+    config:
+      adapter: qwen2.5
+      backend: transformers
+      precision: gptq-int8
+      torch_dtype: fp16
+      # gptqmodel auto-selects Marlin, whose JIT build fails on T4 (sm_75) with CUDA 13
+      # (`marlin_template.h: identifier "dequant..." is undefined`). Plain-PyTorch kernel:
+      # no compilation, supports 8-bit on any GPU, slower than a fused kernel.
+      gptq_backend: gptq_torch
+      provider: cuda
+      path: models/qwen2.5-3b-gptq-int8
+  - name: qwen2.5-3b-awq
+    config:
+      adapter: qwen2.5
+      backend: transformers
+      precision: awq-int4
+      torch_dtype: fp16
+      provider: cuda
+      path: models/qwen2.5-3b-awq
+  - name: qwen2.5-3b-q4_k_m
+    config:
+      adapter: qwen2.5
+      backend: llama.cpp
+      precision: gguf-q4_k_m
+      provider: cuda
+      path: models/qwen2.5-3b-gguf/qwen2.5-3b-instruct-q4_k_m.gguf
+      n_ctx: 4096
+      n_gpu_layers: -1
+
+  # --- Gemma-3-4B-it (QAT) --------------------------------------------------
+  - name: gemma-3-4b-qat-q4_0
+    config:
+      adapter: gemma3
+      backend: llama.cpp
+      precision: gguf-q4_0
+      provider: cuda
+      path: models/gemma-3-4b-qat-gguf/gemma-3-4b-it-q4_0.gguf
+      n_ctx: 4096
+      n_gpu_layers: -1
+      note: "Gated repo: accept the Gemma license on Hugging Face and set HF_TOKEN before downloading."
+
+  # --- Llama-3.2-3B-Instruct ------------------------------------------------
+  - name: llama-3.2-3b-q4_k_m
+    config:
+      adapter: llama3.2
+      backend: llama.cpp
+      precision: gguf-q4_k_m
+      provider: cuda
+      path: models/llama-3.2-3b-gguf/Llama-3.2-3B-Instruct-Q4_K_M.gguf
+      n_ctx: 4096
+      n_gpu_layers: -1
+      note: "Community GGUF (bartowski) of meta-llama/Llama-3.2-3B-Instruct."
+  - name: llama-3.2-3b-q8_0
+    config:
+      adapter: llama3.2
+      backend: llama.cpp
+      precision: gguf-q8_0
+      provider: cuda
+      path: models/llama-3.2-3b-gguf/Llama-3.2-3B-Instruct-Q8_0.gguf
+      n_ctx: 4096
+      n_gpu_layers: -1
+
+  # --- SeaLLMs-v3-1.5B-Chat -------------------------------------------------
+  - name: seallm-v3-1.5b-fp16
+    config:
+      adapter: seallm-v3
+      backend: transformers
+      precision: fp16
+      torch_dtype: fp16      # BF16 checkpoint cast to FP16 (BF16 on Orin)
+      provider: cuda
+      path: models/seallm-v3-1.5b
