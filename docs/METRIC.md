@@ -35,10 +35,17 @@ Không gộp thành một điểm. Mọi tỉ lệ là **micro**: cộng tử s�
 | p50 / p95 latency | thời gian mỗi request, từ lúc gửi prompt đến token cuối (batch 1, greedy) |
 | TTFT p50 | thời gian đến token đầu tiên |
 | `throughput` | Σ token sinh ra / Σ thời gian decode (token/s) |
-| `peak_rss` | RAM cao nhất của process (VmHWM) |
-| `peak_vram` | VRAM cao nhất của process |
-| `peak_rss + peak_vram` | so với ngân sách bộ nhớ hợp nhất của Orin Nano (~6 GB) |
+| RAM + VRAM @peaksum | RAM + VRAM cao nhất **tại cùng một thời điểm** khi model sinh câu trả lời (warm-up + lượt đo, không tính lúc nạp); so với ngân sách bộ nhớ hợp nhất của Orin Nano (~6 GB) |
+| RAM @peaksum · VRAM @peaksum | hai phần của tổng trên, đọc ở chính lần đo đó, nên cộng lại đúng bằng tổng |
+| RAM @peakself · VRAM @peakself | đỉnh riêng của từng giá trị trong cả lượt chạy (kể cả lúc nạp); RAM = VmHWM. Chỉ để chẩn đoán: hai đỉnh ở hai thời điểm khác nhau, **không cộng lại** |
 | `model_size` | tổng dung lượng file trọng số trên đĩa |
+
+Cách đo bộ nhớ: cứ 0,1 s, một thread nền đọc RAM hiện tại của process (VmRSS) và VRAM của process
+(`nvidia-smi`) trong cùng một lần đo, rồi cộng lại; giữ tổng lớn nhất trong pha sinh câu trả lời.
+RAM @peakself thường là đỉnh lúc nạp, khi trọng số có mặt ở cả RAM lẫn VRAM trước khi bản trên RAM được
+giải phóng.
+Orin Nano chỉ có một vùng nhớ, nên điều cần biết là tổng dùng **cùng lúc**, không phải tổng của hai
+đỉnh xảy ra ở hai thời điểm khác nhau. Giải thích chi tiết: `private/memory-explained.md`.
 
 Số tài nguyên đo trên Kaggle T4. Chúng dùng để so các model với nhau, không phải số tuyệt đối của Orin.
 
