@@ -108,9 +108,18 @@ class TransformersBackend:
         if self.device == "cuda" and not torch.cuda.is_available():
             raise ModelUnavailable("provider is cuda but torch sees no GPU")
         dtype = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[config.get("torch_dtype", "fp16")]
+        extra = {}
+        if config.get("gptq_backend"):
+            # Pin the gptqmodel kernel instead of its auto-selection. `backend` is a GPTQ
+            # "loading attribute": transformers overrides only it (and max_input_length)
+            # in the checkpoint's quantization_config; `bits` is ignored there.
+            from transformers import GPTQConfig
+
+            extra["quantization_config"] = GPTQConfig(bits=4, backend=config["gptq_backend"])
         self.tokenizer = AutoTokenizer.from_pretrained(self.path)
         self.model = AutoModelForCausalLM.from_pretrained(
             self.path, dtype=dtype, device_map=self.device, low_cpu_mem_usage=True,  # transformers 5.x: `dtype`
+            **extra,
         ).eval()
         self.pad_id = self.tokenizer.pad_token_id if self.tokenizer.pad_token_id is not None else self.tokenizer.eos_token_id
 

@@ -36,7 +36,8 @@ BACKENDS: dict[str, dict] = {
         "precisions": frozenset({"gguf-q4_0", "gguf-q4_k_m", "gguf-q8_0", "gguf-f16"}),
     },
     "transformers": {
-        "allowed": frozenset({"path", "torch_dtype"}),
+        # gptq_backend: pin the gptqmodel kernel (GPTQ checkpoints only), e.g. `gptq_torch`
+        "allowed": frozenset({"path", "torch_dtype", "gptq_backend"}),
         "required": frozenset({"path", "torch_dtype"}),
         "precisions": frozenset({"fp16", "bf16", "fp32", "awq-int4", "gptq-int4", "gptq-int8"}),
     },

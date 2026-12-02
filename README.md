@@ -18,6 +18,21 @@ tuyệt đối của Orin.
 | [docs/METRIC.md](docs/METRIC.md) | metric dùng để chấm và cách tính |
 | [data/README.md](data/README.md) | bộ dữ liệu: nguồn, cột manifest, trạng thái kiểm định |
 
+## Các mô hình được khảo sát
+
+| # | Model | Why | Weight repo (source) | Precision on T4 | Precision on Orin Nano | Approx. size |
+|---|---|---|---|---|---|---|
+| 1 | Qwen3-1.7B | small, strong multilingual | [Qwen/Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) (official) | FP16 (cast from BF16) | BF16 | ~4.1 GB (borderline) |
+| | | | [Qwen/Qwen3-1.7B-GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) (official) | GGUF Q8_0 | GGUF Q8_0 | ~2.2 GB |
+| 2 | Qwen3-4B | best expected quality for its size | [Qwen/Qwen3-4B-AWQ](https://huggingface.co/Qwen/Qwen3-4B-AWQ) (official) | AWQ INT4 | AWQ INT4 | ~2.7 GB |
+| | | | [Qwen/Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF) (official) | GGUF Q4_K_M, Q8_0 | GGUF Q4_K_M, Q8_0 | ~2.5 / ~4.3 GB |
+| 3 | Qwen2.5-3B-Instruct | mature, many official quants | [Qwen/Qwen2.5-3B-Instruct-GPTQ-Int8](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GPTQ-Int8) (official) | GPTQ INT8 | GPTQ INT8 | ~3.5 GB |
+| | | | [Qwen/Qwen2.5-3B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-AWQ) (official) | AWQ INT4 | AWQ INT4 | ~2.1 GB |
+| | | | [Qwen/Qwen2.5-3B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF) (official) | GGUF Q4_K_M | GGUF Q4_K_M | ~2.1 GB |
+| 4 | Gemma-3-4B-it | good Vietnamese, official QAT build | [google/gemma-3-4b-it-qat-q4_0-gguf](https://huggingface.co/google/gemma-3-4b-it-qat-q4_0-gguf) (official, gated) | GGUF Q4_0 (QAT) | GGUF Q4_0 (QAT) | ~3.2 GB |
+| 5 | Llama-3.2-3B-Instruct | common baseline | [bartowski/Llama-3.2-3B-Instruct-GGUF](https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF) (community; base: [meta-llama/Llama-3.2-3B-Instruct](https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct), gated) | GGUF Q4_K_M, Q8_0 | GGUF Q4_K_M, Q8_0 | ~2.0 / ~3.4 GB |
+| 6 | SeaLLMs-v3-1.5B-Chat | tuned for Southeast Asian languages | [SeaLLMs/SeaLLMs-v3-1.5B-Chat](https://huggingface.co/SeaLLMs/SeaLLMs-v3-1.5B-Chat) (official) | FP16 (cast from BF16) | BF16 | ~3.1 GB |
+
 ## Cài đặt (Kaggle: GPU T4 ×1, bật Internet)
 
 ```bash

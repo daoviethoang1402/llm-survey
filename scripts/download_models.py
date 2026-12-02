@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -117,7 +118,17 @@ def fetch(name: str, root: Path) -> None:
             print(f"  skip {dest.relative_to(root)} (complete)")
             continue
         print(f"  get  {dest.relative_to(root)} ({(sizes[fname] or 0) / 1e9:.2f} GB)", flush=True)
-        _download(f"https://huggingface.co/{recipe['repo']}/resolve/{recipe['revision']}/{fname}", dest)
+        try:
+            _download(f"https://huggingface.co/{recipe['repo']}/resolve/{recipe['revision']}/{fname}", dest)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                token = "HF_TOKEN is set" if os.environ.get("HF_TOKEN") else "HF_TOKEN is NOT set"
+                raise PermissionError(
+                    f"HTTP {exc.code} for gated repo {recipe['repo']} ({token}). Accept the license at "
+                    f"https://huggingface.co/{recipe['repo']} with the account of the token, then "
+                    "export HF_TOKEN=<read token> (on Kaggle: Add-ons → Secrets) and re-run."
+                ) from exc
+            raise
         if sizes[fname] is not None and dest.stat().st_size != sizes[fname]:
             raise OSError(f"{dest}: size {dest.stat().st_size} != expected {sizes[fname]}")
 

@@ -84,7 +84,9 @@ def _check_model(entry, seen: set[str], problems: list[str]) -> ModelSpec | None
         dtype = config.get("torch_dtype")
         if dtype not in TransformersBackend.DTYPES:
             problems.append(f"{where}.config.torch_dtype: {dtype!r} not in {list(TransformersBackend.DTYPES)}")
-        elif precision in TransformersBackend.DTYPES and precision != dtype:
+        if config.get("gptq_backend") and not str(precision).startswith("gptq-"):
+            problems.append(f"{where}.config.gptq_backend: only for GPTQ checkpoints, precision is {precision!r}")
+        if precision in TransformersBackend.DTYPES and dtype in TransformersBackend.DTYPES and precision != dtype:
             problems.append(f"{where}.config: precision {precision!r} != torch_dtype {dtype!r} "
                             "(the reported precision must be the one actually run)")
     provider = config.get("provider", "cuda")

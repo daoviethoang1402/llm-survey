@@ -53,6 +53,8 @@ class RegistryTest(unittest.TestCase):
             {"adapter": "qwen3", "backend": "transformers", "precision": "fp16",
              "torch_dtype": "bf16", "path": "models/x"},                   # precision != dtype
             {**BASE, "provider": "remote"},                                # bad provider
+            {"adapter": "qwen3", "backend": "transformers", "precision": "awq-int4",
+             "torch_dtype": "fp16", "path": "models/x", "gptq_backend": "gptq_torch"},  # not a GPTQ model
         ]
         for config in bad:
             with self.subTest(config=config), self.assertRaises(RegistryError):

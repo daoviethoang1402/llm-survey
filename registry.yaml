@@ -75,6 +75,10 @@ models:
       backend: transformers
       precision: gptq-int8
       torch_dtype: fp16
+      # gptqmodel auto-selects Marlin, whose JIT build fails on T4 (sm_75) with CUDA 13
+      # (`marlin_template.h: identifier "dequant..." is undefined`). Plain-PyTorch kernel:
+      # no compilation, supports 8-bit on any GPU, slower than a fused kernel.
+      gptq_backend: gptq_torch
       provider: cuda
       path: models/qwen2.5-3b-gptq-int8
   - name: qwen2.5-3b-awq
