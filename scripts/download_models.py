@@ -133,6 +133,15 @@ def fetch(name: str, root: Path) -> None:
             raise OSError(f"{dest}: size {dest.stat().st_size} != expected {sizes[fname]}")
 
 
+def is_downloaded(name: str, root: Path) -> bool:
+    """Every file of the recipe is present (offline check: presence only, sizes are verified on download).
+
+    A download in progress or interrupted leaves only a `.part` file, so it counts as not downloaded.
+    """
+    recipe = MODELS[name]
+    return all((root / recipe["dir"] / fname).is_file() for fname in recipe["files"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", nargs="+", metavar="NAME", help="only these registry names")
@@ -142,8 +151,9 @@ def main() -> int:
     args = parser.parse_args()
     if args.list:
         for name, recipe in MODELS.items():
+            tag = "[downloaded]" if is_downloaded(name, args.output) else "[not downloaded]"
             gated = " (gated)" if recipe.get("gated") else ""
-            print(f"{name:24}{recipe['repo']}@{recipe['revision'][:12]}{gated}")
+            print(f"{tag:17}{name:24}{recipe['repo']}@{recipe['revision'][:12]}{gated}")
         return 0
     names = args.model or list(MODELS)
     unknown = sorted(set(names) - set(MODELS))
