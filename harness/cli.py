@@ -1,13 +1,16 @@
 """Command-line entry of the survey harness.
 
-    python run.py                          # run every model of the registry
-    python run.py --model a b              # run only these models
-    python run.py --list                   # list the models
-    python run.py --limit 5                # smoke test on the first 5 samples
-    python run.py --probe                  # can every model run here? 1 en + 1 vi sample each
-    python run.py --warmup false --output report-x/
+    python run.py --manifest M                 # run every model of the registry on dataset M
+    python run.py --manifest M --model a b     # run only these models
+    python run.py --list                       # list the models (needs no manifest)
+    python run.py --manifest M --limit 5       # smoke test on the first 5 samples
+    python run.py --manifest M --probe         # can every model run here? 1 en + 1 vi sample each
+    python run.py --manifest M --check_data    # only check the dataset, run no model
+    python run.py --manifest M --warmup false --output report-x/
 
-Model parameters are never CLI flags: they all live in `registry.yaml`.
+`--manifest` is required (except with `--list`). The dataset is checked before any model is
+loaded (`harness/dataset.py`); an error stops the run. Model parameters are never CLI flags:
+they all live in `registry.yaml`.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ import tempfile
 from pathlib import Path
 
 from cuda_env import ensure_process_env
-from harness import probe, report
+from harness import dataset, probe, report
 from harness.registry import Registry, load
 from harness.runner import ROOT, STATUS_OK, STATUS_RUN_FAILED, ModelResult, RunContext, load_manifest, run_model
 
@@ -29,7 +32,6 @@ PROBE_OUTPUT = ROOT / "report-probe"
 
 DEFAULTS = {
     "registry": ROOT / "registry.yaml",
-    "manifest": ROOT / "data" / "manifest.jsonl",
     "output": ROOT / "report",
 }
 
@@ -51,6 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--model", nargs="*", metavar="NAME", help="run only these models (see --list)")
     parser.add_argument("--list", action="store_true", help="list the models of the registry and exit")
+    parser.add_argument("--check_data", action="store_true",
+                        help="check --manifest (schema, values, context length) and exit; "
+                             "every run does this check first")
     parser.add_argument("--warmup", type=_bool, default=True, metavar="true|false",
                         help="run the first `run.warmup_samples` samples once before measuring (default: true)")
     parser.add_argument("--limit", type=int, metavar="N", help="use only the first N samples (smoke test)")
@@ -59,7 +64,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "first vi sample, no warm-up; writes probe.md with the estimated full-run time "
                              "(default output: report-probe/)")
     parser.add_argument("--registry", type=Path, default=DEFAULTS["registry"], help="model registry")
-    parser.add_argument("--manifest", type=Path, default=DEFAULTS["manifest"], help="dataset manifest")
+    parser.add_argument("--manifest", type=Path,
+                        help="dataset manifest (format: docs/DATASET.md), required except with --list")
     parser.add_argument("--output", type=Path, default=DEFAULTS["output"], help="report directory (default: report/)")
     parser.add_argument("--threads", type=int, help="override `run.num_threads`")
     # internal: run exactly one model in this process and pickle the result
@@ -144,8 +150,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.model is not None and not args.model:
         parser.error("--model needs at least one model name (use --list to see them)")
+    if args.manifest is None and not args.list:
+        parser.error("--manifest is required (e.g. --manifest data/manifest.jsonl)")
     if args.probe and args.output == DEFAULTS["output"]:
         args.output = PROBE_OUTPUT
+
+    if args.check_data:
+        checked = dataset.check(args.manifest)
+        print(checked.render(args.manifest))
+        return 0 if checked.ok else 1
 
     registry = load(args.registry, only=args.model or ([args.single] if args.single else None))
     if args.list:
@@ -157,6 +170,12 @@ def main(argv: list[str] | None = None) -> int:
         result = run_model(registry.by_name(args.single), build_context(registry, args))
         Path(args.out).write_bytes(pickle.dumps(result))
         return 0
+
+    checked = dataset.check(args.manifest)
+    print(checked.render(args.manifest), flush=True)
+    if not checked.ok:
+        print("Fix the dataset (or pass another --manifest) before running models.", file=sys.stderr)
+        return 1
 
     context = build_context(registry, args)
     results = run_isolated(registry, args)
