@@ -1,6 +1,6 @@
 # Personal artifacts
 private/
-data/
+datasets/
 models/
 
 # Byte-compiled / optimized / DLL files

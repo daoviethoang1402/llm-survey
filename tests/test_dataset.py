@@ -10,7 +10,7 @@ from pathlib import Path
 from harness import cli, dataset
 
 ROOT = Path(__file__).resolve().parent.parent
-MANIFEST = ROOT / "data" / "manifest.jsonl"
+MANIFEST = ROOT / "datasets" / "dstc9+utd+ca400" / "manifest.jsonl"
 
 GOOD = {"id": "v-en-001", "lang": "en", "venue_type": "hotel", "context": "Check-in from 3 PM.",
         "question": "When is check-in?", "answer": "From 3 PM.", "key_points": ["3 PM"]}
@@ -59,6 +59,23 @@ class DatasetCheckTest(unittest.TestCase):
         self.assertTrue(checked.ok)
         self.assertTrue(any("not found in `answer`" in note for note in checked.notes))
         self.assertTrue(any("unanswerable sample" in note for note in checked.notes))
+
+
+class BenchmarkManifestTest(unittest.TestCase):
+    """Every built manifest under datasets/ passes the check, and gold answers score perfectly."""
+
+    def test_built_manifests(self) -> None:
+        from scoring import REFUSALS, score_record
+
+        manifests = sorted((ROOT / "datasets").glob("*/manifest.jsonl"))
+        for manifest in manifests:
+            with self.subTest(manifest.parent.name):
+                checked = dataset.check(manifest)
+                self.assertEqual(checked.errors, [])
+                for record in checked.records:
+                    score = score_record(record, record["answer"] or REFUSALS[record["lang"]])
+                    self.assertEqual(score.kp_found, score.kp_total, record["id"])
+                    self.assertEqual(score.refusal, not score.answerable, record["id"])
 
 
 class CliManifestTest(unittest.TestCase):
