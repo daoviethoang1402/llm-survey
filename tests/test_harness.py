@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from harness import cli, report
+from harness import cli, probe, report
 from harness.prompt import build_messages
 from harness.runner import STATUS_LOAD_FAILED, STATUS_OK, ModelSpec, RunContext, load_manifest, run_model
 from scoring import REFUSALS, Aggregate
@@ -45,9 +45,14 @@ class ControlTest(unittest.TestCase):
     def test_resource_fields(self) -> None:
         res = self.results["oracle"].resource
         for key in ("precision", "latency_p50_ms", "latency_p95_ms", "ttft_p50_ms", "throughput_tok_s",
-                    "peak_rss_mb", "model_size_mb"):
+                    "gen_ram_mb", "gen_vram_mb", "gen_peak_mb", "peak_rss_mb", "peak_vram_mb", "model_size_mb"):
             self.assertIn(key, res)
         self.assertEqual(res["precision"], "gguf-q4_k_m")
+        # cpu provider: no VRAM, the total is RAM alone, and both phases were sampled
+        self.assertEqual(res["gen_vram_mb"], 0.0)
+        self.assertEqual(res["gen_peak_mb"], res["gen_ram_mb"])
+        # peakself RAM (VmHWM, whole run) can never be below RAM at the generation peak
+        self.assertGreaterEqual(res["peak_rss_mb"], res["gen_ram_mb"])
 
     def test_report_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -115,3 +120,35 @@ class CliTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MemorySamplerTest(unittest.TestCase):
+    """Peak of the sum, per phase: RAM and VRAM come from the same poll."""
+
+    def run_polls(self, polls: list[tuple[str, float, float]]) -> probe.MemorySampler:
+        sampler = probe.MemorySampler(gpu=True)
+        for phase, ram, vram in polls:
+            sampler.phase = phase
+            sampler._vram = lambda vram=vram: (vram, "per_process")
+            original = probe.current_rss_mb
+            probe.current_rss_mb = lambda ram=ram: ram
+            try:
+                sampler.sample()
+            finally:
+                probe.current_rss_mb = original
+        return sampler
+
+    def test_peak_of_sum_not_sum_of_peaks(self) -> None:
+        sampler = self.run_polls([
+            ("load", 4500.0, 1000.0), ("load", 4500.0, 4000.0),  # end of loading: two copies
+            ("gen", 500.0, 4500.0), ("gen", 600.0, 4300.0),       # generating: host copy freed
+        ])
+        gen, load = sampler.peak("gen"), sampler.peak("load")
+        self.assertEqual((gen.ram_mb, gen.vram_mb, gen.total_mb), (500.0, 4500.0, 5000.0))
+        self.assertEqual(load.total_mb, 8500.0)
+        self.assertEqual(sampler.peak_vram_mb, 4500.0)
+        self.assertEqual(sampler.method, "per_process")
+
+    def test_unknown_phase(self) -> None:
+        with self.assertRaises(ValueError):
+            probe.MemorySampler(gpu=False).set_phase("decode")

@@ -109,22 +109,28 @@ def _run_pass(adapter, ctx: RunContext, records: list[dict]) -> list[dict]:
     return rows
 
 
-def _resource(spec: ModelSpec, adapter, rows: list[dict], sampler: probe.VramSampler) -> dict:
+def _resource(spec: ModelSpec, adapter, rows: list[dict], sampler: probe.MemorySampler) -> dict:
     rounded = lambda value, digits=1: None if value is None else round(value, digits)  # noqa: E731
     latencies = [row["latency_ms"] for row in rows]
     ttfts = [row["ttft_ms"] for row in rows if row["ttft_ms"] is not None]
     decode_s = sum(row["latency_ms"] - (row["ttft_ms"] or 0.0) for row in rows) / 1000.0
     tokens = sum(row["output_tokens"] for row in rows)
-    rss, vram = probe.peak_rss_mb(), sampler.peak_mb
+    gen = sampler.peak("gen")
     return {
         "device": spec.device,
         "backend": spec.backend,
         "precision": spec.precision,
         "model_size_mb": rounded(adapter.weights_mb()),
-        "peak_rss_mb": rounded(rss),
-        "peak_vram_mb": rounded(vram),
+        # @peaksum, generation only (warm-up + measured pass): RAM and VRAM read in the
+        # same poll, the one where their sum is highest -> compared with the Orin budget
+        "gen_ram_mb": rounded(gen.ram_mb) if gen else None,
+        "gen_vram_mb": rounded(gen.vram_mb) if gen else None,
+        "gen_peak_mb": rounded(gen.total_mb) if gen else None,
+        # @peakself, whole run (loading included), each at its own moment: never add them up.
+        # RAM = VmHWM (exact, kernel-tracked); VRAM = highest sampled value.
+        "peak_rss_mb": rounded(probe.peak_rss_mb()),
+        "peak_vram_mb": rounded(sampler.peak_vram_mb),
         "vram_method": sampler.method,
-        "peak_unified_mb": rounded(rss + vram) if rss is not None and vram is not None else None,
         "latency_p50_ms": rounded(scoring.percentile(latencies, 0.50)),
         "latency_p95_ms": rounded(scoring.percentile(latencies, 0.95)),
         "ttft_p50_ms": rounded(scoring.percentile(ttfts, 0.50)),
@@ -137,11 +143,12 @@ def _resource(spec: ModelSpec, adapter, rows: list[dict], sampler: probe.VramSam
 def _notes(spec: ModelSpec, ctx: RunContext, result: ModelResult) -> list[str]:
     notes = []
     res = result.resource
-    vram, unified = res.get("peak_vram_mb"), res.get("peak_unified_mb")
+    vram, gen_peak = res.get("peak_vram_mb"), res.get("gen_peak_mb")
     if spec.device == "cuda" and vram is not None and vram < CPU_FALLBACK_VRAM_MB:
         notes.append(f"provider is cuda but peak VRAM is {vram:.0f} MB: the runtime most likely ran on CPU")
-    if unified is not None and unified > ORIN_BUDGET_MB:
-        notes.append(f"peak_rss + peak_vram = {unified:.0f} MB > Orin Nano budget {ORIN_BUDGET_MB:.0f} MB")
+    if gen_peak is not None and gen_peak > ORIN_BUDGET_MB:
+        notes.append(f"peak RAM + VRAM while generating = {gen_peak:.0f} MB > Orin Nano budget "
+                     f"{ORIN_BUDGET_MB:.0f} MB")
     cut = sum(1 for row in result.rows if row["output_tokens"] >= ctx.max_new_tokens)
     if cut:
         notes.append(f"{cut} answer(s) hit max_new_tokens={ctx.max_new_tokens} (truncated)")
@@ -154,12 +161,13 @@ def _notes(spec: ModelSpec, ctx: RunContext, result: ModelResult) -> list[str]:
 def run_model(spec: ModelSpec, ctx: RunContext) -> ModelResult:
     """Load → warm-up → one measured pass for one model; writes no file."""
     result = ModelResult(spec=spec)
-    sampler = probe.VramSampler(enabled=spec.device == "cuda").start()
+    sampler = probe.MemorySampler(gpu=spec.device == "cuda").start()  # phase `load`
     adapter = adapters.create(spec.adapter)
     try:
         started = time.perf_counter()
         adapter.load(_adapter_config(adapter, ctx, spec))
         result.load_s = round(time.perf_counter() - started, 1)
+        sampler.set_phase("gen")
         if ctx.warmup_samples > 0:
             _run_pass(adapter, ctx, ctx.records[: ctx.warmup_samples])
     except ModelUnavailable as exc:

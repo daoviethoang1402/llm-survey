@@ -29,8 +29,9 @@ QUALITY_COLUMNS = [
     "lang_matched", "lang_match", "length_mean", "length_p95",
 ]
 RESOURCE_COLUMNS = [
-    "device", "backend", "precision", "model_size_mb", "peak_rss_mb", "peak_vram_mb", "vram_method",
-    "peak_unified_mb", "latency_p50_ms", "latency_p95_ms", "ttft_p50_ms", "throughput_tok_s",
+    "device", "backend", "precision", "model_size_mb",
+    "gen_ram_mb", "gen_vram_mb", "gen_peak_mb", "peak_rss_mb", "peak_vram_mb", "vram_method",
+    "latency_p50_ms", "latency_p95_ms", "ttft_p50_ms", "throughput_tok_s",
     "gpu_sm_clock_mhz", "gpu_sm_clock_max_mhz", "gpu_temp_c",
 ]
 
@@ -130,9 +131,9 @@ def write_summary_md(results: list[ModelResult], fingerprint: dict, path: Path) 
                     lines.append(_quality_line(f"`{result.spec.name}` | `{group}`", agg))
         lines += [
             "", "## 3. Resource footprint", "",
-            "| Model | Backend | Precision | Model size | peak_rss | peak_vram | rss + vram | "
-            "p50 latency | p95 latency | TTFT p50 | Throughput |",
-            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "| Model | Backend | Precision | Model size | RAM @peaksum | VRAM @peaksum | RAM + VRAM @peaksum | "
+            "RAM @peakself | VRAM @peakself | p50 latency | p95 latency | TTFT p50 | Throughput |",
+            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for result in measured:
             res = result.resource
@@ -140,7 +141,8 @@ def write_summary_md(results: list[ModelResult], fingerprint: dict, path: Path) 
             ms = lambda key: _num(res.get(key), 0, " ms")  # noqa: E731
             lines.append(
                 f"| `{result.spec.name}` | {res.get('backend')} | {res.get('precision')} | "
-                f"{mb('model_size_mb')} | {mb('peak_rss_mb')} | {mb('peak_vram_mb')} | {mb('peak_unified_mb')} | "
+                f"{mb('model_size_mb')} | {mb('gen_ram_mb')} | {mb('gen_vram_mb')} | **{mb('gen_peak_mb')}** | "
+                f"{mb('peak_rss_mb')} | {mb('peak_vram_mb')} | "
                 f"{ms('latency_p50_ms')} | {ms('latency_p95_ms')} | {ms('ttft_p50_ms')} | "
                 f"{_num(res.get('throughput_tok_s'), 1, ' tok/s')} |"
             )
@@ -163,8 +165,14 @@ def write_summary_md(results: list[ModelResult], fingerprint: dict, path: Path) 
         "",
         "Definitions: `docs/METRIC.md`. Rates are micro averages; raw counts are in brackets. "
         f"`{UNDEFINED}` = undefined (empty denominator). Resources are Kaggle T4 numbers: compare models "
-        f"with them, do not read them as Orin numbers. `rss + vram` is compared with the Orin Nano "
-        f"budget of {ORIN_BUDGET_MB:.0f} MB (see Notes). Key points are matched verbatim after "
+        f"with them, do not read them as Orin numbers. Memory: while the model generates (warm-up + measured pass, "
+        "loading excluded), RAM and VRAM are read in the same poll (every 0.1 s) and added; *@peaksum* is the "
+        "poll with the highest sum, so RAM @peaksum + VRAM @peaksum = RAM + VRAM @peaksum. That sum is the "
+        f"footprint compared with the Orin Nano budget of {ORIN_BUDGET_MB:.0f} MB (see Notes). *@peakself* "
+        "is each value's own highest over the whole run (loading included); the two come from different "
+        "moments, so **do not add them up**. RAM @peakself is usually the load spike, when the weights are in "
+        "RAM and VRAM at once before the host copy is freed: a large gap to RAM @peaksum means the host copy "
+        "was freed, a small one means it stayed. Key points are matched verbatim after "
         "normalization: check `per_sample/` before concluding that a low recall means wrong answers.",
         "",
     ]
@@ -211,7 +219,7 @@ def write_probe(results: list[ModelResult], fingerprint: dict, directory: Path,
         f"{fingerprint.get('samples', '?')} probe sample(s) per model, no warm-up · "
         f"**{ok}/{len(results)} model(s) ok**",
         "",
-        "| Model | Status | Load | Mean latency | Output tokens | peak_rss | peak_vram | rss + vram | "
+        "| Model | Status | Load | Mean latency | Output tokens | RAM @peaksum | VRAM @peaksum | RAM + VRAM @peaksum | "
         f"Est. full run ({full_samples} samples) | Reason |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
@@ -225,8 +233,8 @@ def write_probe(results: list[ModelResult], fingerprint: dict, directory: Path,
         reason = (result.error or "; ".join(result.notes)).replace("|", "\\|").replace("\n", " ")
         lines.append(
             f"| `{result.spec.name}` | {result.status} | {_num(result.load_s, 1, ' s')} | "
-            f"{_num(mean_ms, 0, ' ms')} | {tokens} | {_num(res.get('peak_rss_mb'), 0, ' MB')} | "
-            f"{_num(res.get('peak_vram_mb'), 0, ' MB')} | {_num(res.get('peak_unified_mb'), 0, ' MB')} | "
+            f"{_num(mean_ms, 0, ' ms')} | {tokens} | {_num(res.get('gen_ram_mb'), 0, ' MB')} | "
+            f"{_num(res.get('gen_vram_mb'), 0, ' MB')} | {_num(res.get('gen_peak_mb'), 0, ' MB')} | "
             f"{_num(est / 60 if est is not None else None, 1, ' min')} | {reason} |"
         )
     lines += [
