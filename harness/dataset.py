@@ -25,7 +25,8 @@ from pathlib import Path
 REQUIRED_FIELDS = ["id", "lang", "venue_type", "context", "question", "answer"]
 OPTIONAL_FIELDS = ["key_points", "source", "annotation_status"]
 LANGS = {"en", "vi"}
-VENUE_TYPES = {"restaurant", "hotel", "school"}
+#: `public`: public benchmarks that are not about a venue (e.g. Wikipedia reading)
+VENUE_TYPES = {"restaurant", "hotel", "school", "public"}
 STATUSES = {"reviewed", "pending"}
 #: a context longer than this (estimated) is an error; the prompt adds ~300 tokens and n_ctx is 4096
 MAX_CONTEXT_TOKENS = 2048

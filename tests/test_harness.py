@@ -16,7 +16,7 @@ from tests import controls
 controls.register()
 
 ROOT = Path(__file__).resolve().parent.parent
-RECORDS = load_manifest(ROOT / "data" / "manifest.jsonl")
+RECORDS = load_manifest(ROOT / "datasets" / "dstc9+utd+ca400" / "manifest.jsonl")
 
 
 def spec(adapter: str, **config) -> ModelSpec:

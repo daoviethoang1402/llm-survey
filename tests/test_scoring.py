@@ -77,7 +77,7 @@ class AggregateTest(unittest.TestCase):
 class LeafTest(unittest.TestCase):
     def test_scoring_imports_nothing_from_the_project(self) -> None:
         tree = ast.parse(Path(scoring.__file__).read_text(encoding="utf-8"))
-        project = {"adapters", "harness", "tests", "data"}
+        project = {"adapters", "harness", "tests", "data", "datasets"}
         for node in ast.walk(tree):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
                 [node.module or ""] if isinstance(node, ast.ImportFrom) else []

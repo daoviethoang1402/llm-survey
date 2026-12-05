@@ -17,7 +17,7 @@ các bản lặp không thể lệch nhau.
 |---|---|---|---|
 | `id` | ✅ | chuỗi | `<venue>-<lang>-<nnn>`; cùng `<nnn>` = cùng câu hỏi ở hai ngôn ngữ |
 | `lang` | ✅ | chuỗi | `vi` / `en`: ngôn ngữ của câu hỏi và của KB |
-| `venue_type` | ✅ | chuỗi | `restaurant` / `hotel` / `school` |
+| `venue_type` | ✅ | chuỗi | `restaurant` / `hotel` / `school`; `public` cho benchmark công khai không gắn với địa điểm (vd. Wikipedia) |
 | `context` | ✅ | chuỗi | KB của địa điểm, đưa nguyên văn vào system prompt |
 | `question` | ✅ | chuỗi | câu hỏi của người dùng |
 | `answer` | ✅ | chuỗi | câu trả lời tham chiếu; **chuỗi rỗng = không trả lời được** |
